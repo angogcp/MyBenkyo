@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Channel {
+  id                       String   @id @default(uuid())
+  name                     String
+  youtubeHandle            String?
+  youtubeChannelId         String?
+  youtubeUrl               String   @unique
+  primaryTopic             String?
+  secondaryTopics          String   @default("[]") // JSON array stored as string
+  priorityTier             String   @default("B") // S, A, B
+  audioFriendlinessDefault String   @default("medium") // high, medium, low
+  downloadModeDefault      String   @default("manual_confirm") // auto_high_score, manual_confirm, never_auto
+  isActive                 Boolean  @default(true)
+  lastFetchedAt            DateTime?
+  lastVideoPublishedAt     DateTime?
+  notes                    String?
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  videos Video[]
+}
+
+model Video {
+  id                    String   @id @default(uuid())
+  channelId             String
+  youtubeVideoId        String   @unique
+  youtubeUrl            String
+  title                 String
+  description           String?
+  publishedAt           DateTime
+  durationSeconds       Int?
+  thumbnailUrl          String?
+  languageCode          String?
+  detectedTopics        String   @default("[]") // JSON array
+  isVisualHeavy         Boolean  @default(false)
+  audioSuitable         Boolean?
+  audioSuitabilityLevel String?  // high, medium, low
+  score                 Int?
+  recommendationLevel   String?  // must_listen, good, backup, skip
+  analysisReason        String?
+  riskFlags             String   @default("[]") // JSON array
+  duplicateGroupKey     String?
+  status                String   @default("new") // new, analyzed, queued_for_download, downloading, downloaded, uploading, uploaded, ignored, failed
+  isFavorited           Boolean  @default(false)
+  isIgnored             Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  channel      Channel             @relation(fields: [channelId], references: [id])
+  audioFile    AudioFile?
+  analysisRuns VideoAnalysisRun[]
+  queueItems   ListeningQueueItem[]
+}
+
+model VideoAnalysisRun {
+  id                  String   @id @default(uuid())
+  videoId             String
+  analysisVersion     String
+  inputSnapshot       String   @default("{}") // JSON
+  outputSnapshot      String   @default("{}") // JSON
+  score               Int?
+  recommendationLevel String?
+  analysisReason      String?
+  createdAt           DateTime @default(now())
+
+  video Video @relation(fields: [videoId], references: [id])
+}
+
+model AudioFile {
+  id                   String    @id @default(uuid())
+  videoId              String    @unique
+  fileName             String
+  fileFormat           String    @default("mp3")
+  localPath            String?
+  fileSizeBytes        Int?
+  durationSeconds      Int?
+  bitrateKbps          Int?
+  downloadStartedAt    DateTime?
+  downloadCompletedAt  DateTime?
+  downloadErrorMessage String?
+  uploadStatus         String    @default("pending") // pending, uploading, uploaded, failed
+  driveFolderPath      String?
+  driveFileId          String?
+  driveUrl             String?
+  uploadedAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  video Video @relation(fields: [videoId], references: [id])
+}
+
+model UserPreference {
+  id                     String   @id @default(uuid())
+  commuteMinutesOneWay   Int      @default(90)
+  interestWeights        String   @default("{}") // JSON
+  preferredDurationRange String   @default("{}") // JSON
+  autoDownloadThreshold  Int      @default(85)
+  manualReviewThreshold  Int      @default(70)
+  defaultDriveRootPath   String?
+  dailyFetchTime         String?
+  timezone               String   @default("Asia/Tokyo")
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+}
+
+model ListeningQueueItem {
+  id          String    @id @default(uuid())
+  videoId     String
+  queueType   String    // today, this_week, saved, downloaded_unplayed
+  sortOrder   Int       @default(0)
+  queueScore  Int?
+  isCompleted Boolean   @default(false)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  video Video @relation(fields: [videoId], references: [id])
+}
+
+model JobLog {
+  id           String    @id @default(uuid())
+  jobType      String    // fetch_channel_updates, analyze_video, download_audio, upload_drive, rebuild_queue
+  targetType   String?
+  targetId     String?
+  status       String    // running, success, failed
+  message      String?
+  errorMessage String?
+  metadata     String    @default("{}") // JSON
+  startedAt    DateTime
+  finishedAt   DateTime?
+  createdAt    DateTime  @default(now())
+}
